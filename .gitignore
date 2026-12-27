@@ -1,0 +1,25 @@
+# Virtual environment & Python caches
+.venv/
+__pycache__/
+*.py[cod]
+.DS_Store
+
+# Raw & intermediate NASA CDAWeb / STEREO-A downloads (regenerated via src/fetch_*.py)
+data/omni_raw/
+data/stereo_a_raw/
+data/processed/
+data/sample_*.csv
+data/hapi_*.json
+
+# Serialized large model binaries (regenerated via src/train_production_model.py or GitHub Releases)
+models/*.joblib
+
+# LaTeX build artifacts
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.synctex.gz
