@@ -71,7 +71,7 @@ If you use this benchmark, Stochastic-MHD flux-rope engine, or live NOAA L1 fore
 
 ```bibtex
 @software{cme_bz_forecast_2026,
-  author    = {Timbrell, Dan},
+  author    = {Timbrell, Daniel},
   title     = {Bridging the L1 Space Weather Blind Spot: Erosion-Aware Stochastic-MHD Flux-Rope Fitting and Coherence-Gated Probabilistic Bz Forecasting},
   year      = {2026},
   version   = {v1.0.0},
