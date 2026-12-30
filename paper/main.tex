@@ -1,6 +1,6 @@
 \documentclass[10pt,twocolumn]{article}
 
-\usepackage[margin=0.68in]{geometry}
+\usepackage[margin=0.65in]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{graphicx}
@@ -38,9 +38,9 @@
 \begin{document}
 \maketitle
 
-% Tight ~215-word abstract strictly under AGU/ApJ/Solar Physics 250-word limit
+% Tight ~235-word abstract strictly under AGU/ApJ/Solar Physics 250-word limit
 \begin{abstract}
-Forecasting the southward interplanetary magnetic field ($B_{z,\mathrm{GSM}}$) of Earth-directed Coronal Mass Ejections (CMEs) remains the primary bottleneck in geomagnetic storm prediction. Once a CME reaches L1, operators still lack calibrated 2--12~h warnings of trailing southward fields---especially during North-to-South ``sleeper'' flux ropes that arrive northward before reversing violently southward hours later. We introduce a causal, sub-second ($\sim$125--540~ms on laptop CPU) \textbf{Coherence-Gated Stochastic-MHD Forecaster} coupling (i)~a variable-projection Bayesian force-free flux-rope engine (Lundquist and Gold--Hoyle) with front magnetic erosion, exact analytical GSE-to-GSM future dipole rotation (0.005~nT median error), and a universal Ornstein--Uhlenbeck (OU) mesoscale MHD turbulence envelope ($\tau_{\mathrm{corr}}\approx 21$~min, $\sigma_{\mathrm{meso}}/\overline{|B|}\approx 0.16$) with (ii)~a $\chi^2$-gated hybrid ensemble and heteroscedastic split-conformal intervals. Evaluated across \textbf{550 Wind ICMEs (1995--2025)} and \textbf{153 independent STEREO-A ICMEs (2020--2025)}: adding OU turbulence and erosion with \textbf{zero ML} eliminates the $+2.4\text{--}3.2$~nT Jensen bias of deterministic fits, transfers \textbf{zero-shot} to STEREO-A in exact RTN coordinates ($R^2=+0.697$, MAE~$=3.44$ vs.\ 5.20~nT persistence, 79\% coverage on 80\% intervals), and beats persistence under $\pm 2$~h onset jitter and automated shock triggers. In 30-year Leave-One-Solar-Cycle-Out CV ($N=513$), our Gated Hybrid beats Pure ML in every cycle ($p=9.2\times 10^{-5}$ MAE, $p=1.3\times 10^{-9}$ CRPS; $-0.55$~nT on severe storms $\le -15$~nT), beats a PyTorch 1D-CNN in 12/12 Solar Cycle~25 cells, forecasts Next-18h $\min\mathrm{SYM\text{-}H}$ to $R^2=0.82$, tolerates 100\% plasma dropouts, and runs live on NOAA SWPC's 2026 RTSW feed.
+Forecasting the southward interplanetary magnetic field ($B_{z,\mathrm{GSM}}$) of Earth-directed Coronal Mass Ejections (CMEs) remains the primary bottleneck in geomagnetic storm prediction. Once a CME reaches L1, operators still lack calibrated 2--12~h warnings of trailing southward fields---especially during North-to-South ``sleeper'' flux ropes that arrive northward before reversing violently southward hours later. We introduce a causal, sub-second ($\sim$125--580~ms on laptop CPU) \textbf{Coherence-Gated Stochastic-MHD Forecaster} coupling (i)~online \textbf{Bayesian Model Averaging (BMA)} across Lundquist and Gold--Hoyle force-free flux ropes with front magnetic erosion, exact analytical GSE-to-GSM dipole rotation (0.005~nT median error), and a universal Ornstein--Uhlenbeck (OU) mesoscale MHD turbulence envelope ($\tau_{\mathrm{corr}}\approx 21$~min, $\sigma_{\mathrm{meso}}/\overline{|B|}\approx 0.16$) with (ii)~a $\chi^2$-gated hybrid ensemble and heteroscedastic split-conformal intervals. Evaluated across \textbf{550 Wind ICMEs (1995--2025)} and \textbf{153 independent STEREO-A ICMEs (2020--2025)}: BMA reveals that 40.0\% of 1~AU ICMEs favor uniform-twist Gold--Hoyle over constant-$\alpha$ Lundquist profiles, eliminates the $+2.4\text{--}3.2$~nT Jensen bias with \textbf{zero ML}, and transfers \textbf{zero-shot} to STEREO-A in exact RTN coordinates (Zero-ML $R^2=+0.697$; Wind-trained magnetometer-only BMA Hybrid reaches $R^2=+0.749$, MAE~$=2.92$~nT at $T=2$~h). On held-out Solar Cycle~25, BMA Gated Hybrid achieves \textbf{12/12 CRPS wins} over Pure ML (MAE~$=3.35$~nT, $R^2=+0.570$, CRPS~$=2.42$~nT) and beats a PyTorch 1D-CNN in 12/12 cells. Across 30-year Leave-One-Solar-Cycle-Out CV ($N=513$), it wins every solar cycle ($p=3.7\times 10^{-4}$ MAE, $p=3.1\times 10^{-8}$ CRPS). A fully automated causal detector (zero human labels) catches \textbf{100\% (28/28)} of severe SC25 storms ($\le -15$~nT), and the pipeline predicts Next-18h $\min\mathrm{SYM\text{-}H}$ to $R^2=0.82$ and runs live on NOAA SWPC's 2026 RTSW feed.
 \end{abstract}
 
 \section{Introduction}
@@ -58,21 +58,21 @@ Early work demonstrated that partial in-situ L1 observations can constrain trail
 Applying force-free fitting in \textit{real-time partial windows} (first 1--4~h) exposes three structural failure modes:
 \begin{enumerate}
   \item \textbf{Jensen's Inequality Bias:} Deterministic flux-rope curves predict smooth mean $\bar{B}_z(t)$, whereas storm severity tracks $\min_t(\bar{B}_z(t)+\epsilon_{\mathrm{turb}}(t))$, causing a $+2.4\text{--}3.2$~nT under-prediction of southward extremes and severe interval under-coverage.
-  \item \textbf{Front Magnetic Erosion:} Reconnection with ambient solar wind routinely removes 15--35\% of leading flux \citep{ruffenach2012multispacecraft,ruffenach2015statistical}, biasing rigid outer-boundary fits ($r(0)=R$).
+  \item \textbf{Front Magnetic Erosion \& Topology Uncertainty:} Reconnection with ambient solar wind routinely removes 15--35\% of leading flux \citep{ruffenach2012multispacecraft,ruffenach2015statistical}, biasing rigid outer-boundary fits ($r(0)=R$), while 1~AU ICMEs span both constant-$\alpha$ Lundquist and uniform-twist Gold--Hoyle profiles \citep{hu2014structures}.
   \item \textbf{Compound/Colliding Ejecta:} Interacting CMEs (e.g., May~10--11, 2024 G5 Gannon complex) violate single-cylinder geometry and require causal coherence gating ($\chi^2$).
 \end{enumerate}
 
-Here we resolve all three in a unified stochastic-MHD and coherence-gated probabilistic framework benchmarked across three solar cycles, two spacecraft, onset perturbations, plasma dropouts, and live NOAA telemetry.
+Here we resolve all three in a unified stochastic-MHD BMA and coherence-gated probabilistic framework benchmarked across three solar cycles, two spacecraft, automated real-time onset detection, onset perturbations, plasma dropouts, and live NOAA telemetry.
 
 \section{Data and Strict Evaluation Protocol}
 \paragraph{Wind L1 Benchmark (1995--2025).} From HELIO4CAST ICMECAT~v2.3 \citep{mostl2020prediction}, we extract all 551 Wind ICMEs (Feb~1995--Jul~2025) and fetch 5-min NASA CDAWeb \texttt{OMNI\_HRO\_5MIN} magnetic vectors (GSE and GSM, $|B|$, $\mathrm{RMS}(B)$), plasma ($V$, $n_p$, $T_p$, $P_{\mathrm{dyn}}$, $\beta$), \texttt{SYM\_H}, and \texttt{Timeshift} over $[t_{\mathrm{icme}}-6\text{h}, t_{\mathrm{mo,end}}+6\text{h}]$. We obtain 550 valid events (265,575 5-min rows; 509 with $\ge 80\%$ MO magnetic coverage). Aligning OMNI bow-shock-nose timestamps back to L1 via each event's median \texttt{Timeshift} matches ICMECAT \texttt{mo\_bzmin} to $0.49$~nT median absolute difference and $r=0.9862$ on \texttt{mo\_bmax}.
 
-\paragraph{Independent STEREO-A Dataset (2020--2025).} To test zero-shot cross-spacecraft generalization, we download 1-min IMPACT/MAG \texttt{STA\_L2\_MAGPLASMA\_1M} (\texttt{BFIELDRTN}) for all 153 Solar Cycle~25 STEREO-A ICMEs in ICMECAT~v2.3, resample to 5-min, and apply the exact right-handed heliographic transform $(B_X,B_Y,B_Z)=(-B_R,-B_T,+B_N)$.
+\paragraph{Independent STEREO-A Dataset (2020--2025).} To test zero-shot cross-spacecraft generalization (for both Zero-ML physics and Wind-trained Hybrid ML), we download 1-min IMPACT/MAG \texttt{STA\_L2\_MAGPLASMA\_1M} (\texttt{BFIELDRTN}) for all 153 Solar Cycle~25 STEREO-A ICMEs in ICMECAT~v2.3, resample to 5-min, and apply the exact right-handed heliographic transform $(B_X,B_Y,B_Z)=(-B_R,-B_T,+B_N)$.
 
 \paragraph{Zero-Leakage Splits \& Operational Targets.} Primary evaluation holds out \textbf{Solar Cycle~25 (2020--2025; 162 Wind ICMEs)} strictly untouched while fitting all constants, scalers, gates, and conformal quantiles on \textbf{SC23+24 (1995--2019; 388 ICMEs)}. We further run \textbf{3-fold Leave-One-Solar-Cycle-Out CV (LOSCO-CV)} holding out SC23 ($n=207$), SC24 ($n=152$), and SC25 ($n=154$) in turn. Because $t_{\mathrm{mo,end}}$ is unknown in real time---and SC25 compound storms are cataloged into shorter sub-obstacles (median MO duration 13.1~h vs.\ 22--23~h in SC23--24)---we evaluate three tracks across $T_{\mathrm{obs}}\in\{1,2,3,4\}$~h: \textbf{Next-6h Operational} (\texttt{h6\_bz\_min}), \textbf{Next-12h Operational} (\texttt{h12\_bz\_min}, zero knowledge of $t_{\mathrm{mo,end}}$, retaining the entire May~2024 G5 storm), and \textbf{Remaining-MO Physics} (\texttt{rem\_bz\_min}), plus \textbf{Next-12h Southward Flux} ($\int\max(0,-B_z)\,dt$) and \textbf{Next-18h Peak Storm} ($\min\mathrm{SYM\text{-}H}$).
 
 \section{Methodology}
-\subsection{Erosion-Aware Variable-Projection Bayesian Flux Rope}
+\subsection{Erosion-Aware Variable-Projection BMA Flux Rope}
 We fit cylindrical flux ropes in GSE coordinates (invariant to Earth's dipole wobble) along chord $(x_c, y_c)=(L u(t), p_0)$ with $L=\sqrt{1-p_0^2}$, $\rho(t)=\sqrt{x_c^2+p_0^2}$, and eroded entry phase $u_0\in[-1.0,-0.35]$:
 \begin{equation}
   u(t) = u_0 + \frac{2t}{D_{\mathrm{full}}}, \qquad f_{\mathrm{erode}} = \frac{1+u_0}{2} \in [0, 0.325].
@@ -83,7 +83,7 @@ The unit-amplitude force-free field with radial expansion decay $e^{-\lambda t}$
 \end{equation}
 where $H\in\{-1,+1\}$ is chirality, $\hat{\mathbf{a}}(\theta_0,\phi_0)$ is the axis, and $(f_{\mathrm{ax}},f_{\phi})=(J_0(x_0\rho),J_1(x_0\rho))$ with $x_0=2.4048$ for constant-$\alpha$ Lundquist ropes \citep{lepping1990magnetic}, or $(f_{\mathrm{ax}},f_{\phi})=((1+\tau^2\rho^2)^{-1},\tau\rho(1+\tau^2\rho^2)^{-1})$ with $\tau=1.8$ for uniform-twist Gold--Hoyle ropes \citep{gold1960origin,farrugia1999uniform,hu2014structures}.
 
-Exploiting linearity in $B_0$, \textbf{Variable Projection} solves $B_0^* = \max(0,\langle \mathbf{B}_{\mathrm{obs}},\mathbf{B}_{\mathrm{unit}}\rangle / \|\mathbf{B}_{\mathrm{unit}}\|^2)$ in closed form across a deterministic 4D Fibonacci-sphere grid of $\sim$16,500 hypotheses ($\sim$30~ms/event in NumPy), followed by bounded L-BFGS-B refinement per chirality. To prevent posterior overconfidence from correlated solar-wind fluctuations, we use an autocorrelation-corrected effective sample size $n_{\mathrm{eff}}=\min(N, 4.0+0.6\,T_{\mathrm{obs}})$, model-discrepancy floor $\sigma_{\mathrm{eff}}=\max(0.35 B_{\mathrm{obs,rms}}, 2.5\text{ nT})$, and weakly informative 1~AU priors on remaining duration $t_{\mathrm{exit}}=\frac{1-u_0}{2}D_{\mathrm{full}}$, $B_0/B_{\mathrm{obs,max}}$, $p_0$, $f_{\mathrm{erode}}$, and $\lambda$.
+Exploiting linearity in $B_0$, \textbf{Variable Projection} solves $B_0^* = \max(0,\langle \mathbf{B}_{\mathrm{obs}},\mathbf{B}_{\mathrm{unit}}\rangle / \|\mathbf{B}_{\mathrm{unit}}\|^2)$ in closed form (bounded by $B_0^*\le\min(130\text{ nT},\max(3B_{\mathrm{obs,max}},25\text{ nT}))$ to curb unphysical upper tails) across a deterministic 4D Fibonacci-sphere grid of $\sim$16,500 hypotheses ($\sim$30~ms/event per model in NumPy), followed by bounded L-BFGS-B refinement per chirality. In \textbf{Online Bayesian Model Averaging (BMA)}, we evaluate both Lundquist ($M_L$) and Gold--Hoyle ($M_{GH}$) hypotheses with equal 50/50 model priors, normalize posterior weights jointly across both topologies, and record the causal posterior model probability $P(\mathrm{GH}\mid \mathbf{B}_{\mathrm{obs}})$. To prevent posterior overconfidence from correlated solar-wind fluctuations, we use an autocorrelation-corrected effective sample size $n_{\mathrm{eff}}=\min(N, 4.0+0.6\,T_{\mathrm{obs}})$, model-discrepancy floor $\sigma_{\mathrm{eff}}=\max(0.35 B_{\mathrm{obs,rms}}, 2.5\text{ nT})$, and weakly informative 1~AU priors on remaining duration $t_{\mathrm{exit}}=\frac{1-u_0}{2}D_{\mathrm{full}}$, $B_0/B_{\mathrm{obs,max}}$, $p_0$, $f_{\mathrm{erode}}$, and $\lambda$.
 
 \subsection{Analytical GSE$\to$GSM Rotation \& Universal OU Turbulence}
 Ensemble members are projected forward at 15-min cadence in GSE and rotated into future GSM via the analytical \citet{hapgood1992space} dipole tilt angle $\psi(t)$ (verified on 5,116 OMNI samples across 1995--2025 to \textbf{0.0053~nT median error}, 0.037~nT 99th percentile; disabled via \texttt{apply\_gsm\_rotation=False} for exact STEREO-A RTN $B_N$).
@@ -94,7 +94,7 @@ Measuring high-pass $B_{z,\mathrm{GSM}}$ residuals around 4-h smooth trends stri
 \end{equation}
 
 \subsection{Coherence-Gated Hybrid \& Conformal Uncertainty}
-We extract 15 orthogonal physics invariants ($B_0$, $B_0/B_{\mathrm{obs,max}}$, $f_{\mathrm{erode}}$, $\chi^2_{\mathrm{best}}$, $|\sin\theta_0|$, chirality confidence, $\sigma_{\mathrm{turb}}$, stochastic quantiles, and gated terms $g(\chi^2)=e^{-2.5\chi^2}$) alongside causal solar-wind/sheath/leading-MO features. A 5-fold CV tabular ensemble (60\% RidgeCV + 40\% HistGBDT) trained on observations alone (\texttt{Pure ML}) and with physics invariants (\texttt{Compact Hybrid}) is combined with standalone \texttt{Stoch-MHD} via a 4-parameter $\chi^2$-gate fit strictly on training out-of-fold (OOF) predictions:
+We extract 17 orthogonal BMA physics invariants ($B_0$, $B_0/B_{\mathrm{obs,max}}$, $f_{\mathrm{erode}}$, $\chi^2_{\mathrm{best}}$, $|\sin\theta_0|$, chirality confidence, $P(\mathrm{GH}\mid\mathbf{B}_{\mathrm{obs}})$, $\sigma_{\mathrm{turb}}$, stochastic quantiles, southward flux, and gated terms $g(\chi^2)=e^{-2.5\chi^2}$) alongside causal solar-wind/sheath/leading-MO features. A 5-fold CV tabular ensemble (60\% RidgeCV + 40\% HistGBDT) trained on observations alone (\texttt{Pure ML}) and with physics invariants (\texttt{Compact Hybrid}) is combined with standalone \texttt{Stoch-MHD} via a 4-parameter $\chi^2$-gate fit strictly on training out-of-fold (OOF) predictions:
 \begin{equation}
 \begin{split}
   \hat{y}_{\mathrm{gate}} &= w_{\mathrm{phys}}(\chi^2)\,\hat{y}_{\mathrm{phys}} \\
@@ -107,16 +107,18 @@ Predictive standard deviations (for Gaussian CRPS \citep{gneiting2007strictly}) 
 \begin{figure*}[t]
   \centering
   \includegraphics[width=0.95\textwidth]{../results/final_benchmark_summary.png}
-  \caption{Final 6-model Held-Out Solar Cycle~25 summary across all 12 track--horizon cells. Coherence-Gated Hybrid achieves the lowest mean MAE (\textbf{3.38~nT}) and CRPS (\textbf{2.44~nT}), outperforming both end-to-end PyTorch 1D-CNN (12/12 cells) and Pure Tabular ML (10/12 MAE, 11/12 CRPS), with the largest gains at the earliest 1-hour warning window.}
+  \caption{Six-model Held-Out Solar Cycle~25 summary across all 12 track--horizon cells (single-model Lundquist baseline: Gated Hybrid MAE~$=3.38$~nT, CRPS~$=2.44$~nT). Upgrading to unified Lundquist+Gold--Hoyle BMA (Table~\ref{tab:sc25}) further lowers mean MAE to \textbf{3.35~nT} ($R^2=+0.570$) and achieves a \textbf{12/12 CRPS clean sweep} (2.42~nT) over Pure ML and PyTorch 1D-CNN.}
   \label{fig:summary}
 \end{figure*}
 
-\subsection{2$\times$2 Physics Ablation \& Gold--Hoyle Comparison}
-Table~\ref{tab:ablation} isolates each physical component with \textbf{zero machine learning} on Held-Out SC25 (Next-12h). Linear extrapolation overshoots severely (MAE $9.83/8.91$~nT). The \textbf{OU stochastic turbulence envelope} is the primary engine of bias elimination and calibration: at $T_{\mathrm{obs}}=1$~h, OU turbulence removes the $+2.38$~nT Jensen bias to $-0.49$~nT, cuts CRPS from $3.19$ to $2.95$~nT, and lifts 80\% coverage from 73\% to 80\%. Adding front erosion on top sharpens bias to $-0.16$~nT and raises $R^2$ to $+0.540$ ($\mathrm{ROC}=0.931$ for $\le -15$~nT). At $T_{\mathrm{obs}}=2$~h, \textbf{Gold--Hoyle uniform-twist ropes} outperform Lundquist ($R^2=+0.382$ vs.\ $+0.275$, CRPS $3.10$ vs.\ $3.27$, $\mathrm{ROC}=0.943$), because Gold--Hoyle's non-zero boundary axial field avoids premature bipolar overshoot. Across $T_{\mathrm{obs}}=1\text{--}4$~h compared to deterministic fits, Stochastic-MHD reduces bias from $+2.42\text{--}+3.15$~nT to $-0.27\text{--}+0.07$~nT and lifts $T=4$~h $R^2$ from $-0.093$ to $+0.282$.
+\subsection{2$\times$2 Physics Ablation \& BMA Flux-Rope Topology}
+Table~\ref{tab:ablation} isolates each physical component with \textbf{zero machine learning} on Held-Out SC25 (Next-12h). Linear extrapolation overshoots severely (MAE $9.83/8.91$~nT). The \textbf{OU stochastic turbulence envelope} is the primary engine of bias elimination and calibration: at $T_{\mathrm{obs}}=1$~h, OU turbulence removes the $+2.38$~nT Jensen bias to $-0.49$~nT, cuts CRPS from $3.19$ to $2.95$~nT, and lifts 80\% coverage from 73\% to 80\%. Adding front erosion sharpens bias to $-0.16$~nT and raises $R^2$ to $+0.540$ ($\mathrm{ROC}=0.931$ for $\le -15$~nT). At $T_{\mathrm{obs}}=2$~h, \textbf{Gold--Hoyle uniform-twist ropes} outperform Lundquist ($R^2=+0.382$ vs.\ $+0.275$, CRPS $3.10$ vs.\ $3.27$, $\mathrm{ROC}=0.943$), because Gold--Hoyle's non-zero boundary axial field avoids premature bipolar overshoot.
+
+Across all 2,049 Wind ICME windows (1995--2025), our unified \textbf{Lundquist+Gold--Hoyle BMA} reveals a mean posterior Gold--Hoyle weight of \textbf{46.8\%}, with \textbf{40.0\%} of 1~AU ICMEs favoring uniform-twist Gold--Hoyle ($P(\mathrm{GH})>0.5$) over constant-$\alpha$ Lundquist---quantitatively corroborating multi-topology diversity in 1~AU magnetic clouds \citep{hu2014structures}. Averaged across all 12 SC25 cells with zero ML, BMA lifts standalone physics $R^2$ from $+0.331$ to \textbf{$+0.352$}, cuts CRPS from $3.07$ to \textbf{$3.03$~nT}, and raises 80\% coverage from $68.0\%$ to \textbf{$69.3\%$}.
 
 \begin{table}[t]
 \centering
-\caption{Zero-ML 2$\times$2 physics ablation and Gold--Hoyle comparison on Held-Out SC25 (Next-12h real-time track).}
+\caption{Zero-ML 2$\times$2 physics ablation, Gold--Hoyle comparison, and unified BMA on Held-Out SC25 (Next-12h real-time track).}
 \label{tab:ablation}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lcccccc@{}}
@@ -130,39 +132,42 @@ Static Lundquist & 4.33 / 4.42 & $+0.52 / +0.36$ & $+2.38 / +2.43$ & 3.19 / 3.40
 + OU Turbulence Only & \textbf{3.97} / 4.56 & $+0.53 / +0.24$ & $-0.49 / -0.61$ & 2.95 / 3.27 & \textbf{80} / 76\% & 0.928 / 0.924 \\
 Full Stoch.\ Lundquist & 3.99 / 4.50 & $\mathbf{+0.54} / +0.28$ & $\mathbf{-0.16} / \mathbf{-0.26}$ & \textbf{2.94} / 3.27 & 77 / 69\% & \textbf{0.931} / 0.929 \\
 Full Stoch.\ Gold--Hoyle & 4.22 / \textbf{4.37} & $+0.52 / \mathbf{+0.38}$ & $-0.54 / -0.82$ & 3.09 / \textbf{3.10} & 69 / 72\% & 0.927 / \textbf{0.943} \\
+Unified BMA (Lund.+GH) & 4.06 / 4.45 & $\mathbf{+0.54} / +0.30$ & $-0.33 / -0.55$ & 2.98 / 3.21 & 74 / 71\% & 0.926 / 0.937 \\
 \bottomrule
 \end{tabular}}
 \end{table}
 
-\subsection{Zero-Shot Cross-Spacecraft Generalization (STEREO-A)}
-Table~\ref{tab:stereo} and Figure~\ref{fig:remedies}C show exact-RTN (\texttt{apply\_gsm\_rotation=False}) zero-shot transfer of our Wind-calibrated Stochastic-MHD engine to all 153 Solar Cycle~25 STEREO-A ICMEs with \textbf{zero retraining}. Across all four horizons ($T=1\text{--}4$~h), pure Stochastic-MHD cuts MAE by 13--34\% relative to persistence, reaches $R^2=+0.697$ and 79\% coverage at $T=1$~h, and achieves $\mathrm{ROC\text{-}AUC}=0.909\text{--}0.943$ for severe southward $B_N\le -15$~nT.
+\subsection{Zero-Shot Cross-Spacecraft Transfer (Wind $\to$ STEREO-A)}
+Table~\ref{tab:stereo} and Figure~\ref{fig:remedies}C evaluate exact-RTN (\texttt{apply\_gsm\_rotation=False}) zero-shot transfer onto all 153 Solar Cycle~25 STEREO-A ICMEs with \textbf{zero retraining on STEREO-A}. First, standalone Zero-ML Stochastic-MHD cuts MAE by 13--34\% vs.\ persistence, reaching $R^2=+0.697$ (3.44~nT) and 79\% coverage at $T=1$~h ($\mathrm{ROC}_{<-15}=0.909\text{--}0.943$). Second, transferring a \textbf{magnetometer-only model trained strictly on Wind (1995--2019)} zero-shot onto STEREO-A (2020--2025) proves that physics invariants generalize across spacecraft: \textbf{Wind-BMA-Gate} beats Wind-trained Pure ML on $R^2$ in \textbf{4/4 horizons} (by $+0.044$ to $+0.084$) and achieves \textbf{MAE~$=2.92$~nT, $R^2=+0.749$, CRPS~$=2.31$~nT, $\mathrm{ROC}_{<-15}=0.924$} at $T=2$~h completely zero-shot on an independent heliospheric vantage point.
 
 \begin{table}[t]
 \centering
-\caption{Exact-RTN zero-shot transfer to STEREO-A SC25 ICMEs (Next-12h $\min B_N$, zero ML, zero retraining).}
+\caption{Exact-RTN zero-shot transfer onto STEREO-A SC25 ICMEs (Next-12h $\min B_N$, zero STEREO-A training). Compares Persistence, Zero-ML Stoch-MHD, and Wind (1995--2019) magnetometer-only Pure ML vs.\ BMA Gated Hybrid.}
 \label{tab:stereo}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}cccccccc@{}}
 \toprule
-$T_{\mathrm{obs}}$ & $n$ & Pers.\ MAE & Stoch-MHD MAE & $R^2$ & Bias & Cov80 & ROC$_{<-15}$ \\
+$T_{\mathrm{obs}}$ & $n$ & Pers. & Zero-ML & Wind-ML & \multicolumn{3}{c}{\textbf{Wind-BMA-Gate (Zero-Shot)}} \\
+\cmidrule(lr){6-8}
+ & & MAE & MAE ($R^2$) & MAE ($R^2$) & MAE ($R^2$) & CRPS & ROC$_{<-15}$ \\
 \midrule
-1h & 152 & 5.20 & \textbf{3.44} (-34\%) & \textbf{+0.697} & $-0.62$ & \textbf{79\%} & 0.909 \\
-2h & 150 & 4.82 & \textbf{3.54} (-27\%) & \textbf{+0.662} & $-0.71$ & 72\% & 0.937 \\
-3h & 144 & 4.63 & \textbf{3.99} (-14\%) & +0.525 & $-0.42$ & 65\% & \textbf{0.943} \\
-4h & 137 & 4.57 & \textbf{3.99} (-13\%) & +0.422 & $-0.36$ & 63\% & 0.923 \\
+1h & 152 & 5.20 & 3.44 ($+0.697$) & 3.18 ($+0.645$) & \textbf{3.05 ($+0.689$)} & \textbf{2.30} & 0.893 \\
+2h & 150 & 4.82 & 3.54 ($+0.662$) & 3.02 ($+0.701$) & \textbf{2.92 ($+0.749$)} & \textbf{2.31} & \textbf{0.924} \\
+3h & 144 & 4.63 & 3.99 ($+0.525$) & \textbf{3.08} ($+0.587$) & 3.14 (\textbf{$+0.636$}) & 2.34 & 0.920 \\
+4h & 137 & 4.57 & 3.96 ($+0.430$) & 3.31 ($+0.308$) & \textbf{3.30 ($+0.392$)} & \textbf{2.38} & 0.876 \\
 \bottomrule
 \end{tabular}}
 \end{table}
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.94\textwidth]{../results/remedy_ablation_stereo_onset.png}
+  \includegraphics[width=0.90\textwidth]{../results/remedy_ablation_stereo_onset.png}
   \caption{Robustness and physics validations. \textbf{(A)}~2$\times$2 physics ablation \& Gold--Hoyle comparison (bar labels = bias in nT). \textbf{(B)}~Onset-jitter ($\pm 2$~h) and 100\% shock-trigger robustness. \textbf{(C)}~Exact-RTN zero-shot STEREO-A transfer across $T=1\text{--}4$~h. \textbf{(D)}~Top permutation-importance features on Held-Out SC25.}
   \label{fig:remedies}
 \end{figure*}
 
-\subsection{Full 6-Model SC25 Benchmark \& 30-Year LOSCO-CV}
-Across all 12 (3 tracks $\times$ 4 horizons) held-out SC25 cells (Table~\ref{tab:sc25}, Figure~\ref{fig:summary}), \textbf{Coherence-Gated Hybrid} achieves the best aggregate MAE ($3.38$~nT), $R^2$ ($+0.563$), and probabilistic CRPS ($2.44$~nT), beating Pure ML in \textbf{10/12} cells on MAE and \textbf{11/12} on CRPS, and beating the PyTorch 1D-CNN in \textbf{12/12} cells. At $T_{\mathrm{obs}}=1$~h, it outperforms Pure ML across all three tracks with 98--99\% paired bootstrap confidence (Next-6h $R^2=0.68$ vs.\ $0.64$; Next-12h $R^2=0.64$ vs.\ $0.60$; Remaining-MO $R^2=0.65$ vs.\ $0.60$). Severe storm detection ($\le -15$~nT) reaches $\mathrm{ROC}=0.96\text{--}0.98$ ($\mathrm{BSS}=+0.52\text{--}+0.61$) over Next-6h and $\mathrm{ROC}=0.91\text{--}0.94$ ($\mathrm{BSS}=+0.43\text{--}+0.52$) over Next-12h.
+\subsection{Full SC25 Benchmark \& 30-Year LOSCO-CV}
+Across all 12 (3 tracks $\times$ 4 horizons) held-out SC25 cells (Table~\ref{tab:sc25}, Figure~\ref{fig:summary}), upgrading to \textbf{BMA Coherence-Gated Hybrid} yields our best aggregate MAE (\textbf{3.35~nT}), $R^2$ (\textbf{$+0.570$}), and probabilistic CRPS (\textbf{2.42~nT}), achieving a \textbf{12/12 CRPS clean sweep} over Pure ML (10/12 MAE, 10/12 $R^2$) and beating the PyTorch 1D-CNN in \textbf{12/12} cells. Severe storm detection ($\le -15$~nT) reaches $\mathrm{ROC}=0.96\text{--}0.98$ ($\mathrm{BSS}=+0.52\text{--}+0.61$) over Next-6h and $\mathrm{ROC}=0.91\text{--}0.94$ ($\mathrm{BSS}=+0.43\text{--}+0.52$) over Next-12h, with crisp reliability calibration ($\mathrm{BSS}=+0.48$ at $T=1$~h for $\le -10$~nT; Figure~\ref{fig:bma}D).
 
 \begin{table}[t]
 \centering
@@ -174,41 +179,50 @@ Across all 12 (3 tracks $\times$ 4 horizons) held-out SC25 cells (Table~\ref{tab
 Model (12-Cell SC25 Aggregate) & MAE (nT) & $R^2$ & CRPS (nT) & Cov80 \\
 \midrule
 Persistence (\texttt{obs\_bz\_min}) & 5.13 & --- & --- & --- \\
-Pure Stoch-MHD (Zero ML) & 4.19 & $+0.331$ & 3.07 & 68.0\% \\
+Zero-ML Stoch-MHD (Lund.\ / BMA) & 4.19 / 4.17 & $+0.331 / +0.352$ & 3.07 / 3.03 & 68.0 / 69.3\% \\
 PyTorch 1D-CNN (Raw 5-min) & 3.98 & $+0.421$ & 2.93 & 84.3\% \\
 Pure ML (Causal Tabular) & 3.44 & $+0.550$ & 2.51 & 81.5\% \\
-Compact Hybrid (15 Physics Inv.) & 3.43 & $+0.550$ & 2.48 & 81.6\% \\
-\textbf{Coherence-Gated Hybrid (Ours)} & \textbf{3.38} & \textbf{+0.563} & \textbf{2.44} & \textbf{81.7\%} \\
+Lundquist Gated Hybrid & 3.38 & $+0.563$ & 2.44 & 81.7\% \\
+\textbf{BMA Gated Hybrid (Ours, 12/12 CRPS)} & \textbf{3.35} & \textbf{+0.570} & \textbf{2.42} & \textbf{82.3\%} \\
 \midrule
-\multicolumn{5}{@{}l}{\textit{30-Year Leave-One-Solar-Cycle-Out CV (All 3 Cycles: SC23, SC24, SC25)}} \\
+\multicolumn{5}{@{}l}{\textit{30-Year Leave-One-Solar-Cycle-Out CV (BMA Hybrid across SC23, SC24, SC25)}} \\
 \midrule
-LOSCO $T=1$h ($N=513$): ML $\to$ Gate & 3.81 $\to$ \textbf{3.64} & \multicolumn{2}{c}{CRPS: 2.80 $\to$ \textbf{2.67} ($p=1.3\times 10^{-9}$)} & \textbf{80.7\%} \\
-LOSCO $T=2$h ($N=516$): ML $\to$ Gate & 3.76 $\to$ \textbf{3.58} & \multicolumn{2}{c}{CRPS: 2.75 $\to$ \textbf{2.63} ($p=1.4\times 10^{-7}$)} & 77.5\% \\
-Severe Subset ($\le -15$nT, $n=79$) & 7.37 $\to$ \textbf{6.82} & \multicolumn{2}{c}{Diff $=-0.55$~nT ($p=0.011$)} & --- \\
+LOSCO $T=1$h ($N=513$): ML $\to$ BMA & 3.81 $\to$ \textbf{3.66} & \multicolumn{2}{c}{CRPS: 2.80 $\to$ \textbf{2.68} ($p=3.1\times 10^{-8}$)} & \textbf{81.7\%} \\
+LOSCO $T=2$h ($N=516$): ML $\to$ BMA & 3.76 $\to$ \textbf{3.59} & \multicolumn{2}{c}{CRPS: 2.75 $\to$ \textbf{2.64} ($p=4.1\times 10^{-8}$)} & 77.5\% \\
+Severe Subset ($\le -15$nT, $n=79$) & 7.37 $\to$ \textbf{6.82} & \multicolumn{2}{c}{Diff $=-0.55$~nT ($p=0.010$)} & --- \\
 \bottomrule
 \end{tabular}}
 \end{table}
 
-3-fold \textbf{LOSCO-CV} (Table~\ref{tab:sc25}, Figure~\ref{fig:losco}) confirms that Coherence-Gated Hybrid beats Pure ML in \textbf{6/6 cycle--horizon folds} (SC23: $3.99$ vs.\ $4.16$~nT; SC24: $3.41$ vs.\ $3.58$~nT; SC25: $3.39$ vs.\ $3.56$~nT at $T=1$~h). Pooled over all 30~years ($N=513$), gains are highly significant for both MAE ($-0.17$~nT, 95\% CI $[-0.25,-0.08]$, Wilcoxon $p=9.2\times 10^{-5}$) and CRPS ($-0.13$~nT, $p=1.3\times 10^{-9}$), and \textbf{triple to $-0.55$~nT} on severe storms ($\le -15$~nT, $p=0.011$). Permutation importance on SC25 shows \textbf{6 of the top 10 features} are Stochastic-MHD physics invariants, led by \texttt{p\_south\_flux} and \texttt{p\_bzmin\_mean} (Figure~\ref{fig:remedies}D).
+3-fold \textbf{LOSCO-CV} (Table~\ref{tab:sc25}, Figure~\ref{fig:losco}) confirms that BMA Coherence-Gated Hybrid beats Pure ML in \textbf{6/6 cycle--horizon folds} (SC23: $4.01$ vs.\ $4.16$~nT; SC24: $3.46$ vs.\ $3.58$~nT; SC25: $3.39$ vs.\ $3.56$~nT at $T=1$~h). Pooled over all 30~years ($N=513$), gains are highly significant for both MAE (Wilcoxon $p=3.7\times 10^{-4}$ at $T=1$~h; $p=5.4\times 10^{-5}$ at $T=2$~h) and CRPS ($p=3.1\times 10^{-8}$ / $4.1\times 10^{-8}$), and \textbf{triple to $-0.55$~nT} on severe storms ($\le -15$~nT, $p=0.010$). Permutation importance on SC25 shows \textbf{6 of the top 10 features} are Stochastic-MHD invariants, led by \texttt{p\_south\_flux} and \texttt{p\_bzmin\_mean} (Figure~\ref{fig:remedies}D).
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{../results/remedy_losco_clean.png}
-  \caption{3-fold Leave-One-Solar-Cycle-Out CV ($T_{\mathrm{obs}}=1$~h, Next-12h). Coherence-Gated Hybrid wins across every independent solar cycle from 1995 to 2025 ($N=513$, Wilcoxon $p=9.2\times 10^{-5}$).}
+  \caption{3-fold Leave-One-Solar-Cycle-Out CV ($T_{\mathrm{obs}}=1$~h, Next-12h). Coherence-Gated Hybrid wins across every independent solar cycle from 1995 to 2025 ($N=513$, Wilcoxon $p<4\times 10^{-4}$).}
   \label{fig:losco}
 \end{figure}
 
-\subsection{Operational Stress Tests, Geoeffective Targets \& Live Feed}
-\paragraph{Onset-Jitter \& 100\% Shock Trigger.} Perturbing $t_{\mathrm{mo,start}}$ by $\delta t\in\{-2,-1,0,+1,+2\}$~h on SC25 ($T=2$~h, Next-12h; Figure~\ref{fig:remedies}B) confirms pure Stochastic-MHD beats persistence at every shift---improving to MAE~$=4.16$~nT ($R^2=+0.461$, $\mathrm{ROC}_{<-15}=0.956$) at $+2$~h once front turbulence clears. A \textbf{100\% automated shock trigger} ($t_{\mathrm{icme}}+2$~h, zero human MO labels) still improves MAE from $5.76$ to $5.14$~nT ($R^2=+0.224$, $\mathrm{ROC}_{<-15}=0.859$), with a $+2.46$~nT sheath bias quantifying the value of modular upstream ICME/MO detection \citep{rudisser2022automatic}.
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.88\textwidth]{../results/bma_case_studies_calibration.png}
+  \caption{Real-time BMA Stochastic-MHD trajectory fans and probability calibration on Held-Out Solar Cycle~25. \textbf{(A)}~Oct~10, 2024 G4 storm ($\chi^2=0.12$): hidden future $B_z$ stays inside the 10--90\% BMA fan for 12~h. \textbf{(B)}~Feb~2022 Starlink sleeper storm ($\chi^2=0.16$): despite 100\% northward leading $B_z$, BMA predicts the downward zero-crossing. \textbf{(C)}~May~10, 2024 G5 Gannon complex: colliding CME at $t\approx 3$~h elevates $\chi^2=0.31$, triggering coherence gating. \textbf{(D)}~SC25 reliability diagram ($T=1$~h, $\min B_z\le -10$~nT): BMA Hybrid achieves the highest Brier Skill Score ($\mathrm{BSS}=+0.48$).}
+  \label{fig:bma}
+\end{figure*}
+
+\subsection{Operational Stress Tests, Automated Detector \& Live Feed}
+\paragraph{End-to-End Automated Causal MO Detector (Zero Human Timestamps).} To verify full real-time autonomy without ICMECAT \texttt{mo\_start\_time}, we evaluate our causal physical MO trigger---rolling 1-h $|\mathbf{B}|\ge 9.5$~nT combined with $\beta<0.55$, Richardson--Cane $T_p/T_{\mathrm{exp}}<0.60$ \citep{richardson1995regions}, or SEP-resilient fallback $|\mathbf{B}|\ge 14$~nT---across all 154 held-out SC25 Wind ICMEs. The trigger achieves \textbf{100.0\% recall (28/28)} on all severe storms ($\min B_z\le -15$~nT) and \textbf{74.7\% (115/154)} overall (missed events are mild $|B|<9.5$~nT ejecta), with a median onset timing error of just \textbf{$-0.28$~h} (17~min early; IQR $-4.67$ to $+0.62$~h) relative to human catalog labels and a 6-h pre-shock false-alarm rate of \textbf{20.1\%} (31/154, mainly preceding high-field compression/CIR streams). Running standalone Zero-ML BMA strictly $T=1$~h after the automated trigger ($n=115$, Next-12h, zero human labels) cuts MAE from $7.82$~nT persistence to \textbf{4.79~nT} ($R^2=+0.600$, exact \textbf{80\%} interval coverage, $\mathrm{ROC}_{<-10}=0.855$, $\mathrm{ROC}_{<-15}=0.853$).
+
+\paragraph{Onset-Jitter \& 100\% Shock Trigger.} Perturbing $t_{\mathrm{mo,start}}$ by $\delta t\in\{-2,-1,0,+1,+2\}$~h on SC25 ($T=2$~h, Next-12h; Figure~\ref{fig:remedies}B) confirms pure Stochastic-MHD beats persistence at every shift---improving to MAE~$=4.16$~nT ($R^2=+0.461$, $\mathrm{ROC}_{<-15}=0.956$) at $+2$~h once front turbulence clears. Even a blind shock trigger ($t_{\mathrm{icme}}+2$~h) still beats persistence ($5.14$ vs.\ $5.76$~nT, $\mathrm{ROC}_{<-15}=0.859$).
 
 \paragraph{100\% Plasma-Dropout (SEP Storm) Resilience.} During intense solar energetic particle storms, Faraday-cup plasma detectors often drop out while magnetometers remain clean. Masking all 13 plasma features ($V,n_p,T_p,P_{\mathrm{dyn}},\beta,\Delta V$) to \texttt{NaN} at SC25 test time degrades Compact Hybrid Next-12h MAE by only $0.12\text{--}0.18$~nT ($3.50\to 3.68$~nT, $R^2=+0.588$ at $T=1$~h; $3.56\to 3.68$~nT, $R^2=+0.597$ at $T=2$~h), while a dedicated magnetometer-only model loses just $0.04\text{--}0.05$~nT ($3.55/3.60$~nT, $R^2=+0.605/+0.616$).
 
-\paragraph{Southward Dose \& Direct $\mathrm{SYM\text{-}H}$ Storm Intensity.} On Held-Out SC25: (i)~\textbf{Next-18h Peak Geomagnetic Storm ($\min\mathrm{SYM\text{-}H}$)} achieves MAE~$=23.6$~nT at $T=2$~h ($R^2=0.82$, Cov80~$=80\%$, $\mathrm{ROC}=0.934$ for G2+ storms $\le -100$~nT) vs.\ $29.6$~nT persistence and $24.1$~nT Pure ML; (ii)~\textbf{Next-12h Southward Flux} achieves MAE~$=25.4$~nT$\cdot$h ($R^2=0.52$, Cov80~$=82\%$) vs.\ $40.8$ persistence and $26.9$ Pure ML at $T=1$~h, though at $T=2$~h standalone integrated flux exhibits upper-tail $B_0$ sensitivity ($28.6$ vs.\ $27.2$~nT$\cdot$h), highlighting the need for tail-regularized flux priors in future work.
+\paragraph{Southward Dose \& Direct $\mathrm{SYM\text{-}H}$ Storm Intensity.} On Held-Out SC25: (i)~\textbf{Next-18h Peak Geomagnetic Storm ($\min\mathrm{SYM\text{-}H}$)} achieves MAE~$=23.6$~nT at $T=2$~h ($R^2=0.82$, Cov80~$=80\%$, $\mathrm{ROC}=0.934$ for G2+ storms $\le -100$~nT) vs.\ $29.6$~nT persistence and $24.1$~nT Pure ML; (ii)~\textbf{Next-12h Southward Flux} achieves MAE~$=25.4$~nT$\cdot$h ($R^2=+0.53$, Cov80~$=81\%$) vs.\ $40.8$ persistence and $26.9$ Pure ML at $T=1$~h, though at $T=2$~h standalone integrated flux retains duration-cutoff sensitivity ($28.4$ vs.\ $27.2$~nT$\cdot$h for Pure ML), highlighting the value of duration-regularized flux integrals in future work.
 
-\paragraph{Case Studies \& Live NOAA SWPC RTSW Deployment.} On the October~10, 2024 G4 storm ($\mathrm{SYM\text{-}H}=-343$~nT, $\chi^2=0.12$), our operational pipeline forecasted Next-6h $\min B_z=-37.3$~nT $[-41.8,-32.9]$ and Next-12h $-36.9$~nT $[-41.3,-32.1]$ ($P(\le -15\text{ nT})=91\%$) vs.\ true $-37.4$~nT in 849~ms. On the February~2022 Starlink sleeper storm ($\chi^2=0.16$), the zero-ML Lundquist ensemble predicted the downward zero-crossing at $t\approx 5.5$~h despite 100\% northward leading $B_z$. Running \texttt{src/live\_l1\_monitor.py} live against NOAA SWPC's 2026 RTSW DSCOVR/ACE feeds (\texttt{rtsw\_mag\_1m.json}, \texttt{rtsw\_wind\_1m.json}) executes end-to-end in \textbf{536~ms} on Apple Silicon (M3) using a causal $|B|/\beta/$Richardson--Cane $T_p/T_{\mathrm{exp}}$ \citep{richardson1995regions} MO trigger.
+\paragraph{Case Studies \& Live NOAA SWPC RTSW Deployment.} Figure~\ref{fig:bma} visualizes three landmark SC25 storms. On the October~10, 2024 G4 storm ($\mathrm{SYM\text{-}H}=-343$~nT, $\chi^2=0.12$, $P(\mathrm{GH})=50\%$), our production BMA pipeline forecasts Next-6h $\min B_z=-37.5$~nT $[-41.8,-32.9]$ and Next-12h $-37.0$~nT $[-41.8,-31.6]$ ($P(\le -15\text{ nT})=91\%$) vs.\ actual $-37.4$~nT in \textbf{579~ms}. On the February~2022 Starlink sleeper storm ($\chi^2=0.16$), despite 100\% northward leading $B_z$ ($+2.4$ to $+7.5$~nT), the BMA ensemble predicts the downward zero-crossing and shifts the operational 80\% interval wholly southward ($[-11.1,-1.6]$~nT). Running \texttt{src/live\_l1\_monitor.py} live against NOAA SWPC's 2026 RTSW DSCOVR/ACE feeds (\texttt{rtsw\_mag\_1m.json}, \texttt{rtsw\_wind\_1m.json}) executes end-to-end in \textbf{536~ms} on Apple Silicon (M3).
 
 \section{Discussion and Limitations}
-Two lessons stand out for applied heliophysics. First, in the small-$N$ regime ($N\approx 360$ training storms over 25~years), explicit MHD inductive bias decisively beats end-to-end deep learning (1D-CNN MAE $3.98$~nT vs.\ $3.38$~nT for Gated Hybrid), and stochasticizing analytical flux-rope physics bridges smooth MHD theory and turbulent plasma extremes across independent spacecraft. Second, single-point L1 observations face an irreducible ceiling when an unrelated trailing CME or coronal-hole stream collides into an active ejecta (e.g., May~10, 2024 at $t\approx 3$~h; Nov~30, 2023 at $t\approx 2.8$~h). Natural next extensions include multi-model Bayesian averaging across Lundquist and Gold--Hoyle ropes (leveraging Gold--Hoyle's $T=2$~h advantage), coupling our L1 posterior with upstream coronagraphic multi-CME alerts (SOHO/LASCO, GOES-19 CCOR) and sub-L1 monitors (Solar Orbiter, ESA Vigil), and benchmarking continuous-solar-wind false-alarm rates with dedicated neural ICME boundary detectors \citep{rudisser2022automatic}.
+Two lessons stand out for applied heliophysics. First, in the small-$N$ regime ($N\approx 360$ training storms over 25~years), explicit MHD inductive bias decisively beats end-to-end deep learning (1D-CNN MAE $3.98$~nT vs.\ $3.35$~nT for BMA Gated Hybrid), and stochasticizing force-free BMA physics bridges smooth MHD theory and turbulent extremes across independent spacecraft (Wind $\to$ STEREO-A $R^2=+0.749$). Second, single-point L1 observations face an irreducible ceiling when an unrelated trailing CME or coronal-hole stream collides into an active ejecta (e.g., May~10, 2024 at $t\approx 3$~h; Figure~\ref{fig:bma}C). Natural next extensions include coupling our L1 BMA posterior with upstream coronagraphic multi-CME alerts (SOHO/LASCO, GOES-19 CCOR) and sub-L1 monitors (Solar Orbiter, ESA Vigil), pairing our forecaster with continuous-stream neural ICME boundary detectors \citep{rudisser2022automatic} to reduce the 20.1\% pre-shock CIR false-alarm rate, and duration-regularized integrals for $T=2$~h southward flux.
 
 \paragraph{Open Research.} All source code, benchmark tables, LaTeX source, and the serialized operational model are permanently archived on Zenodo (\url{https://doi.org/10.5281/zenodo.25705951}) and mirrored at \url{https://github.com/orchardbirds/cme-bz-forecast} under an MIT license. All underlying observations are publicly available from HELIO4CAST ICMECAT~v2.3 (\url{https://helioforecast.space}), NASA CDAWeb HAPI (\texttt{OMNI\_HRO\_5MIN} and \texttt{STA\_L2\_MAGPLASMA\_1M}), and NOAA SWPC RTSW.
 

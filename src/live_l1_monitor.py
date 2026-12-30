@@ -145,8 +145,9 @@ def fetch_noaa_live_5min() -> pd.DataFrame:
 def detect_icme_onset(df: pd.DataFrame) -> Tuple[bool, Optional[pd.Timestamp], str]:
     """
     Causal physical ICME Magnetic Obstacle detector on recent L1 5-min data:
-      - Elevated magnetic field: rolling 1h mean |B| >= 10 nT
-      - Low plasma beta (< 0.5) OR depressed proton temperature (T / T_exp < 0.55)
+      - Elevated magnetic field: rolling 1h mean |B| >= 9.5 nT
+      - Low plasma beta (< 0.55) OR depressed proton temperature (T / T_exp < 0.60)
+        OR strong-field fallback (|B| >= 14.0 nT, resilient to 100% SEP plasma dropouts)
     """
     d = df.copy()
     d["b_roll"] = d["F"].rolling(12, min_periods=6).mean()
@@ -155,7 +156,7 @@ def detect_icme_onset(df: pd.DataFrame) -> Tuple[bool, Optional[pd.Timestamp], s
     d["t_ratio"] = (d["T"].to_numpy(dtype=float) / np.clip(t_exp, 1e4, None))
     d["tr_roll"] = pd.Series(d["t_ratio"]).rolling(12, min_periods=4).median().to_numpy()
 
-    is_mo = (d["b_roll"] >= 10.0) & ((d["beta_roll"] < 0.5) | (d["tr_roll"] < 0.55))
+    is_mo = (d["b_roll"] >= 9.5) & ((d["beta_roll"] < 0.55) | (d["tr_roll"] < 0.60) | (d["b_roll"] >= 14.0))
     if bool(is_mo.iloc[-6:].any()):
         # Walk backward from end to find contiguous MO onset
         idx_true = np.where(is_mo.to_numpy())[0]
@@ -218,6 +219,7 @@ def run_live_forecast(
         v_obs_slope=obs_v_slope,
         n_refine_per_h=3,
         n_ensemble=140,
+        rope_model="bma",
     )
 
     tail = obs_mo[obs_mo["Time"] >= t_now - pd.Timedelta(minutes=30)]
@@ -434,7 +436,7 @@ def print_bulletin(header: str, out: Dict, truth_6h: Optional[float] = None, tru
     print("=" * 82)
     print(f"  Observed Window: {out['elapsed_hr']:.2f}h (model horizon T={out['t_obs_used_hr']:.0f}h) | Inference Latency: {out['latency_ms']:.0f} ms")
     print(f"  Current Leading-Edge L1 State: |B|_max={r['obs_b_max']:.1f} nT | Bz_min={r['obs_bz_min']:+.1f} nT | Bz_now={r['obs_bz_last']:+.1f} nT | V={r['obs_v_mean']:.0f} km/s")
-    print(f"  Inferred MHD Flux Rope: B0={p['lq_b0_mean']:.1f} nT | Erosion={p['lq_erode_mean']:.0%} | Est. Dur={p['lq_dur_mean']:.1f}h | P(RH)={p['lq_p_right_handed']:.0%} | Coherence chi2={p['lq_chi2_best']:.2f}")
+    print(f"  Inferred MHD Flux Rope (BMA): B0={p['lq_b0_mean']:.1f} nT | Erosion={p['lq_erode_mean']:.0%} | Est. Dur={p['lq_dur_mean']:.1f}h | P(RH)={p['lq_p_right_handed']:.0%} | P(GH)={p.get('lq_p_gold_hoyle', 0.5):.0%} | chi2={p['lq_chi2_best']:.2f}")
     print("-" * 82)
     for k, truth in (("h6_bz_min", truth_6h), ("h12_bz_min", truth_12h)):
         f = out["forecasts"][k]

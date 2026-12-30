@@ -71,11 +71,13 @@ def build_compact_physics_features(df: pd.DataFrame, phys_prefix: str) -> pd.Dat
     out["p_erode_mean"] = df["lq_erode_mean"].to_numpy(dtype=float)
     out["p_abs_sin_th"] = df["lq_abs_sin_theta_mean"].to_numpy(dtype=float)
     out["p_chir_conf"] = df["lq_chirality_conf"].to_numpy(dtype=float)
+    out["p_gold_hoyle"] = df["lq_p_gold_hoyle"].to_numpy(dtype=float) if "lq_p_gold_hoyle" in df.columns else 0.5
     out["p_sigma_turb"] = df["lq_sigma_turb"].to_numpy(dtype=float)
     out["p_bzmin_mean"] = lq_mu
     out["p_bzmin_q10"] = lq_q10
     out["p_p_lt_m10"] = lq_p10
     out["p_p_lt_m15"] = lq_p15
+    out["p_south_flux"] = df[f"{phys_prefix}_south_flux_mean"].to_numpy(dtype=float)
     out["p_gated_bzmin"] = gate * lq_mu
     out["p_gated_rev_drop"] = gate * rev_drop
     return out
@@ -118,7 +120,7 @@ def fit_ensemble_clf(X: pd.DataFrame, y_bin: np.ndarray):
 
 def main() -> None:
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    df = pd.read_parquet(PROC_DIR / "hybrid_features_v2.parquet")
+    df = pd.read_parquet(PROC_DIR / "hybrid_features_v3_bma.parquet")
     obs_feats = [c for c in df.columns if c not in META_AND_TARGET_COLS and not c.startswith("lq_")]
 
     bundle: Dict = {"obs_feats": obs_feats, "models": {}}

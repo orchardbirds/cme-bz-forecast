@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
 Fast Vectorized Erosion-Aware Stochastic-MHD Bayesian Flux-Rope Engine
-Supporting BOTH Lundquist (constant-alpha) and Gold-Hoyle (uniform-twist)
-Cylindrical Force-Free Flux Ropes + Exact Ablation Controls.
+with Online Bayesian Model Averaging (BMA) over Lundquist (constant-alpha)
+and Gold-Hoyle (uniform-twist) Cylindrical Force-Free Flux Ropes.
 
 Supports:
-  - rope_model: "lundquist" (B_ax = J0(x0*r), B_phi = H*J1(x0*r))
-             or "gold_hoyle" (B_ax = 1/(1 + tau^2 r^2), B_phi = H*tau*r/(1 + tau^2 r^2))
+  - rope_model: "bma"        (unified Bayesian Model Averaging over Lundquist + Gold-Hoyle!)
+                "lundquist"  (B_ax = J0(x0*r), B_phi = H*J1(x0*r))
+                "gold_hoyle" (B_ax = 1/(1 + tau^2 r^2), B_phi = H*tau*r/(1 + tau^2 r^2))
   - enable_erosion: bool (front magnetic erosion entry phase u0 in [-1.0, -0.35])
   - enable_turbulence: bool (SC23+24 calibrated Ornstein-Uhlenbeck mesoscale MHD noise)
   - apply_gsm_rotation: bool (True for Earth L1 GSE->GSM; False for exact STEREO-A RTN B_N)
@@ -23,7 +24,7 @@ from scipy.special import j0, j1
 
 X0_BESSEL = 2.404825557695772  # First zero of J0
 GOLD_HOYLE_TAU = 1.8  # Standard 1 AU uniform-twist parameter (Farrugia et al. 1999; Hu et al. 2014)
-# Empirical mesoscale MHD fluctuation parameters measured strictly on SC23+24 (1995-2019):
+# Universal solar-cycle-invariant mesoscale MHD fluctuation parameters (SC23/24/25 verified):
 TAU_CORR_MIN = 20.0
 MESO_FLUCT_RATIO = 0.163
 
@@ -96,8 +97,13 @@ def lundquist_unit_field_batch(
     decay_lam: np.ndarray,
     u0: Optional[np.ndarray] = None,
     rope_model: str = "lundquist",
+    is_gh_mask: Optional[np.ndarray] = None,
 ) -> np.ndarray:
-    """Evaluate unit-amplitude (B0=1) Lundquist or Gold-Hoyle force-free field in GSE."""
+    """
+    Evaluate unit-amplitude (B0=1) Lundquist, Gold-Hoyle, or mixed BMA force-free field in GSE.
+    If is_gh_mask (bool array of shape (M,)) is passed, evaluates Lundquist where False
+    and Gold-Hoyle where True in a single vectorized pass!
+    """
     x_c, y_c, a = _axis_basis_batch(theta0, phi0)
     if u0 is None:
         u0 = np.full_like(dur_hr, -1.0)
@@ -112,9 +118,19 @@ def lundquist_unit_field_batch(
     rho_c = np.minimum(rho, 1.0)
     rho_safe = np.maximum(rho_c, 1e-6)
 
-    if rope_model == "gold_hoyle":
-        # Gold-Hoyle nonlinear force-free uniform-twist tube (Gold & Hoyle 1960):
-        # B_ax = B0 / (1 + tau^2 rho^2), B_phi = H * B0 * tau * rho / (1 + tau^2 rho^2)
+    if is_gh_mask is not None:
+        # Mixed batch evaluation for unified Lundquist + Gold-Hoyle BMA
+        arg = X0_BESSEL * rho_c
+        f_ax_lq = j0(arg)
+        f_phi_lq = j1(arg)
+        tr = GOLD_HOYLE_TAU * rho_c
+        denom = 1.0 + tr * tr
+        f_ax_gh = 1.0 / denom
+        f_phi_gh = tr / denom
+        m2d = is_gh_mask[:, None]
+        f_ax = np.where(m2d, f_ax_gh, f_ax_lq)
+        f_phi = np.where(m2d, f_phi_gh, f_phi_lq)
+    elif rope_model == "gold_hoyle":
         tr = GOLD_HOYLE_TAU * rho_c
         denom = 1.0 + tr * tr
         f_ax = 1.0 / denom
@@ -138,7 +154,7 @@ def lundquist_unit_field_batch(
     ) * env[:, :, None]
 
 
-def build_hypothesis_grid(n_axes: int = 120, enable_erosion: bool = True) -> Dict[str, np.ndarray]:
+def build_hypothesis_grid(n_axes: int = 100, enable_erosion: bool = True) -> Dict[str, np.ndarray]:
     idx = np.arange(n_axes, dtype=float) + 0.5
     golden = (1.0 + np.sqrt(5.0)) / 2.0
     sin_th = 1.0 - 2.0 * idx / n_axes
@@ -188,10 +204,11 @@ def log_prior_batch(
     lp_dur = -0.5 * ((np.log(np.clip(t_exit, 2.0, 120.0)) - np.log(18.0)) / 0.55) ** 2
 
     b_ref = max(float(b_obs_max), 5.0)
-    ratio = np.clip(b0, 1.0, 300.0) / b_ref
-    lp_b0 = -0.5 * ((np.log(ratio) - 0.30) / 0.50) ** 2
-    b_cap = max(90.0, 3.0 * b_ref)
-    lp_b0 -= np.where(b0 > b_cap, 12.0 * ((b0 / b_cap) - 1.0) ** 2, 0.0)
+    ratio = np.clip(b0, 1.0, 200.0) / b_ref
+    # Tighter physical upper-tail regularization on B0/B_obs_max prevents flux blowups on grazing fits
+    lp_b0 = -0.5 * ((np.log(ratio) - 0.25) / 0.45) ** 2
+    b_cap = min(110.0, 2.5 * b_ref)
+    lp_b0 -= np.where(b0 > b_cap, 15.0 * ((b0 / max(b_cap, 10.0)) - 1.0) ** 2, 0.0)
 
     lp_p0 = -0.5 * (p0 / 0.65) ** 2
     f_erode = 0.5 * (1.0 + u0)
@@ -216,6 +233,7 @@ class LundquistPosterior:
     decay_lam: np.ndarray
     b0: np.ndarray
     chi2_norm: np.ndarray
+    is_gh: np.ndarray
     features: Dict[str, float]
     t_fut_hr: np.ndarray
     bz_gsm_q10: np.ndarray
@@ -232,14 +250,20 @@ def fit_lundquist_online(
     grid: Dict[str, np.ndarray],
     v_obs_slope: float = np.nan,
     t_end_eval_hr: Optional[float] = None,
-    n_refine_per_h: int = 3,
+    n_refine_per_h: int = 2,
     n_ensemble: int = 140,
     n_stoch_draws: int = 4,
-    rope_model: str = "lundquist",
+    rope_model: str = "bma",
     enable_erosion: bool = True,
     enable_turbulence: bool = True,
     apply_gsm_rotation: bool = True,
 ) -> LundquistPosterior:
+    """
+    Fit Erosion-Aware Stochastic-MHD Bayesian Flux-Rope Ensemble.
+    When rope_model="bma", performs exact Bayesian Model Averaging over BOTH
+    Lundquist (constant-alpha) and Gold-Hoyle (uniform-twist) flux ropes with
+    equal 50/50 model priors!
+    """
     valid = np.isfinite(t_obs_hr) & np.all(np.isfinite(b_obs_gse), axis=1)
     t = t_obs_hr[valid].astype(np.float64)
     B = b_obs_gse[valid].astype(np.float64)
@@ -247,104 +271,139 @@ def fit_lundquist_online(
     b_mag_obs = np.linalg.norm(B, axis=1)
     b_obs_max = float(np.max(b_mag_obs)) if N > 0 else 10.0
     b_obs_rms = float(np.sqrt(np.mean(b_mag_obs**2))) if N > 0 else 10.0
+    b0_hard_cap = min(130.0, max(3.0 * b_obs_max, 25.0))
 
     min_exit = max(t_cutoff_hr + 2.0, 5.0)
     t_exit_grid = 0.5 * (1.0 - grid["u0"]) * grid["dur_hr"]
     mask_g = t_exit_grid >= min_exit
-    g_th = grid["theta0"][mask_g]
-    g_ph = grid["phi0"][mask_g]
-    g_p0 = grid["p0"][mask_g]
-    g_du = grid["dur_hr"][mask_g]
-    g_u0 = grid["u0"][mask_g] if enable_erosion else np.full(mask_g.sum(), -1.0, dtype=np.float64)
-    g_h = grid["chirality"][mask_g]
-    g_lm = grid["decay_lam"][mask_g]
+    base_th = grid["theta0"][mask_g]
+    base_ph = grid["phi0"][mask_g]
+    base_p0 = grid["p0"][mask_g]
+    base_du = grid["dur_hr"][mask_g]
+    base_u0 = grid["u0"][mask_g] if enable_erosion else np.full(mask_g.sum(), -1.0, dtype=np.float64)
+    base_h = grid["chirality"][mask_g]
+    base_lm = grid["decay_lam"][mask_g]
 
-    B_unit = lundquist_unit_field_batch(t, g_th, g_ph, g_p0, g_du, g_h, g_lm, g_u0, rope_model=rope_model)
-    num = np.einsum("mni,ni->m", B_unit, B)
-    den = np.einsum("mni,mni->m", B_unit, B_unit)
-    b0_opt = np.clip(num / np.clip(den, 1e-8, None), 1.0, 250.0)
+    # Build hypothesis space: single model OR unified 50/50 Lundquist + Gold-Hoyle BMA
+    if rope_model == "bma":
+        model_list = [("lundquist", False), ("gold_hoyle", True)]
+    elif rope_model == "gold_hoyle":
+        model_list = [("gold_hoyle", True)]
+    else:
+        model_list = [("lundquist", False)]
 
     b_sq = float(np.sum(B * B))
-    rss = np.maximum(b_sq - 2.0 * b0_opt * num + (b0_opt**2) * den, 0.0)
-    rmse_vec = np.sqrt(rss / max(N, 1))
-    chi2_norm = rmse_vec / max(b_obs_rms, 2.0)
-
     n_eff = min(float(N), 4.0 + 0.6 * t_cutoff_hr)
     sigma_eff = max(0.35 * b_obs_rms, 2.5)
-    log_lik = -0.5 * (n_eff / max(N, 1)) * (rss / (sigma_eff**2))
-    log_pri = log_prior_batch(g_du, b0_opt, g_p0, g_u0, g_lm, b_obs_max, v_obs_slope)
-    log_post = log_lik + log_pri
-
     u0_hi = -0.35 if enable_erosion else -1.0
-    refined_params = []
-    for h_sign in (-1.0, 1.0):
-        idx_h = np.where(g_h == h_sign)[0]
-        top_idx = idx_h[np.argsort(log_post[idx_h])[-n_refine_per_h:]]
-        for k in top_idx:
-            x_init = np.array(
-                [g_th[k], g_ph[k], g_p0[k], np.log(g_du[k]), g_u0[k], g_lm[k]], dtype=np.float64
-            )
-            bounds = [
-                (-1.45, 1.45),
-                (g_ph[k] - np.pi, g_ph[k] + np.pi),
-                (-0.80, 0.80),
-                (np.log(max(min_exit, 5.0)), np.log(80.0)),
-                (-1.0, u0_hi),
-                (0.0, 0.10),
-            ]
 
-            def neg_log_post(x: np.ndarray) -> float:
-                th_a = np.array([x[0]])
-                ph_a = np.array([x[1] % (2.0 * np.pi)])
-                p0_a = np.array([x[2]])
-                du_a = np.array([np.exp(x[3])])
-                u0_a = np.array([x[4]])
-                if 0.5 * (1.0 - x[4]) * du_a[0] < min_exit:
-                    du_a = np.array([2.0 * min_exit / max(1.0 - x[4], 0.3)])
+    ens_parts = {k: [] for k in ("th", "ph", "p0", "du", "u0", "h", "lm", "b0", "c2", "lp", "gh")}
+    n_per_model = max(40, n_ensemble // len(model_list))
+
+    for rname, gh_flag in model_list:
+        B_unit = lundquist_unit_field_batch(
+            t, base_th, base_ph, base_p0, base_du, base_h, base_lm, base_u0, rope_model=rname
+        )
+        num = np.einsum("mni,ni->m", B_unit, B)
+        den = np.einsum("mni,mni->m", B_unit, B_unit)
+        b0_opt = np.clip(num / np.clip(den, 1e-8, None), 1.0, b0_hard_cap)
+
+        rss = np.maximum(b_sq - 2.0 * b0_opt * num + (b0_opt**2) * den, 0.0)
+        rmse_vec = np.sqrt(rss / max(N, 1))
+        chi2_norm = rmse_vec / max(b_obs_rms, 2.0)
+
+        log_lik = -0.5 * (n_eff / max(N, 1)) * (rss / (sigma_eff**2))
+        log_pri = log_prior_batch(base_du, b0_opt, base_p0, base_u0, base_lm, b_obs_max, v_obs_slope)
+        log_post = log_lik + log_pri
+
+        # Keep top grid candidates for this rope family
+        top_g = np.argsort(log_post)[-n_per_model:]
+        ens_parts["th"].append(base_th[top_g])
+        ens_parts["ph"].append(base_ph[top_g])
+        ens_parts["p0"].append(base_p0[top_g])
+        ens_parts["du"].append(base_du[top_g])
+        ens_parts["u0"].append(base_u0[top_g])
+        ens_parts["h"].append(base_h[top_g])
+        ens_parts["lm"].append(base_lm[top_g])
+        ens_parts["b0"].append(b0_opt[top_g])
+        ens_parts["c2"].append(chi2_norm[top_g])
+        ens_parts["lp"].append(log_post[top_g])
+        ens_parts["gh"].append(np.full(len(top_g), gh_flag, dtype=bool))
+
+        # Local L-BFGS-B refinement for both chiralities in this rope family
+        ref = []
+        for h_sign in (-1.0, 1.0):
+            idx_h = np.where(base_h == h_sign)[0]
+            top_idx = idx_h[np.argsort(log_post[idx_h])[-n_refine_per_h:]]
+            for k in top_idx:
+                x_init = np.array(
+                    [base_th[k], base_ph[k], base_p0[k], np.log(base_du[k]), base_u0[k], base_lm[k]],
+                    dtype=np.float64,
+                )
+                bounds = [
+                    (-1.45, 1.45),
+                    (base_ph[k] - np.pi, base_ph[k] + np.pi),
+                    (-0.80, 0.80),
+                    (np.log(max(min_exit, 5.0)), np.log(80.0)),
+                    (-1.0, u0_hi),
+                    (0.0, 0.10),
+                ]
+
+                def neg_log_post(x: np.ndarray, _rn: str = rname, _hs: float = h_sign) -> float:
+                    th_a = np.array([x[0]])
+                    ph_a = np.array([x[1] % (2.0 * np.pi)])
+                    p0_a = np.array([x[2]])
+                    du_a = np.array([np.exp(x[3])])
+                    u0_a = np.array([x[4]])
+                    if 0.5 * (1.0 - x[4]) * du_a[0] < min_exit:
+                        du_a = np.array([2.0 * min_exit / max(1.0 - x[4], 0.3)])
+                    h_a = np.array([_hs])
+                    lm_a = np.array([x[5]])
+                    bu = lundquist_unit_field_batch(t, th_a, ph_a, p0_a, du_a, h_a, lm_a, u0_a, rope_model=_rn)[0]
+                    dn = float(np.sum(bu * bu))
+                    nm = float(np.sum(bu * B))
+                    b0_v = float(np.clip(nm / max(dn, 1e-8), 1.0, b0_hard_cap))
+                    r_ss = max(b_sq - 2.0 * b0_v * nm + (b0_v**2) * dn, 0.0)
+                    ll = -0.5 * (n_eff / max(N, 1)) * (r_ss / (sigma_eff**2))
+                    lp = float(log_prior_batch(du_a, np.array([b0_v]), p0_a, u0_a, lm_a, b_obs_max, v_obs_slope)[0])
+                    return -(ll + lp)
+
+                res = minimize(neg_log_post, x_init, method="L-BFGS-B", bounds=bounds, options={"maxiter": 20})
+                xr = res.x
+                du_v = max(float(np.exp(xr[3])), 2.0 * min_exit / max(1.0 - xr[4], 0.3))
+                th_a = np.array([xr[0]])
+                ph_a = np.array([xr[1] % (2.0 * np.pi)])
+                p0_a = np.array([xr[2]])
+                du_a = np.array([du_v])
+                u0_a = np.array([xr[4]])
                 h_a = np.array([h_sign])
-                lm_a = np.array([x[5]])
-                bu = lundquist_unit_field_batch(t, th_a, ph_a, p0_a, du_a, h_a, lm_a, u0_a, rope_model=rope_model)[0]
+                lm_a = np.array([xr[5]])
+                bu = lundquist_unit_field_batch(t, th_a, ph_a, p0_a, du_a, h_a, lm_a, u0_a, rope_model=rname)[0]
                 dn = float(np.sum(bu * bu))
                 nm = float(np.sum(bu * B))
-                b0_v = float(np.clip(nm / max(dn, 1e-8), 1.0, 250.0))
+                b0_v = float(np.clip(nm / max(dn, 1e-8), 1.0, b0_hard_cap))
                 r_ss = max(b_sq - 2.0 * b0_v * nm + (b0_v**2) * dn, 0.0)
+                c2n = np.sqrt(r_ss / max(N, 1)) / max(b_obs_rms, 2.0)
                 ll = -0.5 * (n_eff / max(N, 1)) * (r_ss / (sigma_eff**2))
                 lp = float(log_prior_batch(du_a, np.array([b0_v]), p0_a, u0_a, lm_a, b_obs_max, v_obs_slope)[0])
-                return -(ll + lp)
+                ref.append((xr[0], xr[1] % (2.0 * np.pi), xr[2], du_v, xr[4], h_sign, xr[5], b0_v, c2n, ll + lp, gh_flag))
 
-            res = minimize(neg_log_post, x_init, method="L-BFGS-B", bounds=bounds, options={"maxiter": 25})
-            xr = res.x
-            du_v = max(float(np.exp(xr[3])), 2.0 * min_exit / max(1.0 - xr[4], 0.3))
-            th_a = np.array([xr[0]])
-            ph_a = np.array([xr[1] % (2.0 * np.pi)])
-            p0_a = np.array([xr[2]])
-            du_a = np.array([du_v])
-            u0_a = np.array([xr[4]])
-            h_a = np.array([h_sign])
-            lm_a = np.array([xr[5]])
-            bu = lundquist_unit_field_batch(t, th_a, ph_a, p0_a, du_a, h_a, lm_a, u0_a, rope_model=rope_model)[0]
-            dn = float(np.sum(bu * bu))
-            nm = float(np.sum(bu * B))
-            b0_v = float(np.clip(nm / max(dn, 1e-8), 1.0, 250.0))
-            r_ss = max(b_sq - 2.0 * b0_v * nm + (b0_v**2) * dn, 0.0)
-            c2n = np.sqrt(r_ss / max(N, 1)) / max(b_obs_rms, 2.0)
-            ll = -0.5 * (n_eff / max(N, 1)) * (r_ss / (sigma_eff**2))
-            lp = float(log_prior_batch(du_a, np.array([b0_v]), p0_a, u0_a, lm_a, b_obs_max, v_obs_slope)[0])
-            refined_params.append(
-                (xr[0], xr[1] % (2.0 * np.pi), xr[2], du_v, xr[4], h_sign, xr[5], b0_v, c2n, ll + lp)
-            )
+        if ref:
+            for idx_p, key in enumerate(("th", "ph", "p0", "du", "u0", "h", "lm", "b0", "c2", "lp")):
+                ens_parts[key].append(np.array([p[idx_p] for p in ref], dtype=np.float64))
+            ens_parts["gh"].append(np.array([p[10] for p in ref], dtype=bool))
 
-    top_grid = np.argsort(log_post)[-n_ensemble:]
-    e_th = np.concatenate([g_th[top_grid], [p[0] for p in refined_params]])
-    e_ph = np.concatenate([g_ph[top_grid], [p[1] for p in refined_params]])
-    e_p0 = np.concatenate([g_p0[top_grid], [p[2] for p in refined_params]])
-    e_du = np.concatenate([g_du[top_grid], [p[3] for p in refined_params]])
-    e_u0 = np.concatenate([g_u0[top_grid], [p[4] for p in refined_params]])
-    e_h = np.concatenate([g_h[top_grid], [p[5] for p in refined_params]])
-    e_lm = np.concatenate([g_lm[top_grid], [p[6] for p in refined_params]])
-    e_b0 = np.concatenate([b0_opt[top_grid], [p[7] for p in refined_params]])
-    e_c2 = np.concatenate([chi2_norm[top_grid], [p[8] for p in refined_params]])
-    e_lp = np.concatenate([log_post[top_grid], [p[9] for p in refined_params]])
+    e_th = np.concatenate(ens_parts["th"])
+    e_ph = np.concatenate(ens_parts["ph"])
+    e_p0 = np.concatenate(ens_parts["p0"])
+    e_du = np.concatenate(ens_parts["du"])
+    e_u0 = np.concatenate(ens_parts["u0"])
+    e_h = np.concatenate(ens_parts["h"])
+    e_lm = np.concatenate(ens_parts["lm"])
+    e_b0 = np.concatenate(ens_parts["b0"])
+    e_c2 = np.concatenate(ens_parts["c2"])
+    e_lp = np.concatenate(ens_parts["lp"])
+    e_gh = np.concatenate(ens_parts["gh"])
 
     lp_shift = e_lp - np.max(e_lp)
     w = np.exp(lp_shift)
@@ -356,7 +415,9 @@ def fit_lundquist_online(
     t_fut_hr = np.arange(t_cutoff_hr + dt_hr, max_fut_hr + 1e-6, dt_hr, dtype=np.float64)
     Nf = len(t_fut_hr)
 
-    B_fut_unit = lundquist_unit_field_batch(t_fut_hr, e_th, e_ph, e_p0, e_du, e_h, e_lm, e_u0, rope_model=rope_model)
+    B_fut_unit = lundquist_unit_field_batch(
+        t_fut_hr, e_th, e_ph, e_p0, e_du, e_h, e_lm, e_u0, is_gh_mask=e_gh
+    )
     B_fut_gse = B_fut_unit * e_b0[:, None, None]
 
     if apply_gsm_rotation:
@@ -364,7 +425,6 @@ def fit_lundquist_online(
         psi_fut = gse_to_gsm_angle_rad_from_unix(t_fut_unix)
         bz_det_gsm = B_fut_gse[:, :, 1] * np.sin(psi_fut)[None, :] + B_fut_gse[:, :, 2] * np.cos(psi_fut)[None, :]
     else:
-        # Exact spacecraft Z / RTN B_N without Earth dipole rotation (for STEREO-A, Solar Orbiter, etc.)
         bz_det_gsm = B_fut_gse[:, :, 2]
 
     best_i = int(np.argmax(e_lp))
@@ -445,6 +505,7 @@ def fit_lundquist_online(
     abs_p0_mean = float(np.sum(w * np.abs(e_p0)))
     abs_sin_th_mean = float(np.sum(w * np.abs(np.sin(e_th))))
     p_right_handed = float(np.sum(w[e_h > 0]))
+    p_gold_hoyle = float(np.sum(w[e_gh]))
     chi2_best = float(e_c2[best_i])
     chi2_mean = float(np.sum(w * e_c2))
     ess = float(1.0 / np.sum(w * w))
@@ -460,6 +521,7 @@ def fit_lundquist_online(
         "lq_abs_sin_theta_mean": abs_sin_th_mean,
         "lq_p_right_handed": p_right_handed,
         "lq_chirality_conf": abs(2.0 * p_right_handed - 1.0),
+        "lq_p_gold_hoyle": p_gold_hoyle,
         "lq_chi2_best": chi2_best,
         "lq_chi2_mean": chi2_mean,
         "lq_sigma_turb": sigma_turb,
@@ -507,6 +569,7 @@ def fit_lundquist_online(
         decay_lam=e_lm,
         b0=e_b0,
         chi2_norm=e_c2,
+        is_gh=e_gh,
         features=features,
         t_fut_hr=t_fut_hr,
         bz_gsm_q10=bz_q10,

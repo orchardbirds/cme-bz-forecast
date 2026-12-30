@@ -43,7 +43,7 @@ _GRID = None
 
 def _init_worker() -> None:
     global _GRID
-    _GRID = build_hypothesis_grid(n_axes=120)
+    _GRID = build_hypothesis_grid(n_axes=100, enable_erosion=True)
 
 
 def safe_slope(x: np.ndarray, y: np.ndarray) -> float:
@@ -189,8 +189,9 @@ def process_one_event(payload: Tuple[Dict, pd.DataFrame]) -> List[Dict]:
             grid=_GRID,
             v_obs_slope=obs_v_slope,
             t_end_eval_hr=None,  # 100% causal! Never peeks at mo_end!
-            n_refine_per_h=3,
-            n_ensemble=120,
+            n_refine_per_h=2,
+            n_ensemble=140,
+            rope_model="bma",
         )
 
         psi_valid = psi[obs_m]
@@ -314,7 +315,7 @@ def main() -> None:
                 print(f"  [{done:3d}/{len(tasks)}] rows={len(all_rows)} ({time.time() - t0:.1f}s)", flush=True)
 
     df = pd.DataFrame(all_rows).sort_values(["t_obs_hr", "year", "icmecat_id"]).reset_index(drop=True)
-    out_path = PROC_DIR / "hybrid_features_v2.parquet"
+    out_path = PROC_DIR / "hybrid_features_v3_bma.parquet"
     df.to_parquet(out_path, index=False)
     print(f"\nSaved {len(df)} event-horizon records ({len(df.columns)} columns) -> {out_path} in {time.time() - t0:.1f}s")
     print(df.groupby(["t_obs_hr", "split"]).size().unstack(fill_value=0))
