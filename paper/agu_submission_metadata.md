@@ -29,7 +29,7 @@ Please consider our manuscript introducing an open-source, sub-second (**~125–
 2. **Rigorous 30-Year & Multi-Spacecraft Validation:** Evaluated with zero temporal leakage across **550 Wind L1 ICMEs (1995–2025)** and **153 independent SC25 STEREO-A ICMEs (2020–2025)**, our BMA Coherence-Gated Hybrid achieves **12/12 CRPS wins** over Pure Tabular ML on held-out SC25 (mean MAE `3.35 nT`, $R^2=+0.570$, CRPS `2.42 nT`), beats an end-to-end PyTorch 1D-CNN in **12/12 cells**, wins **6/6** 30-year Leave-One-Solar-Cycle-Out CV folds ($p = 3.7\times 10^{-4}$ MAE, $p = 3.1\times 10^{-8}$ CRPS), and transfers **zero-shot** from Wind to STEREO-A up to **$R^2 = +0.749$ (MAE `2.92 nT`)** at $T_{\mathrm{obs}}=2\text{ h}$.
 3. **End-to-End Operational Readiness:** We validate a fully automated, SEP-resilient causal MO detector with **zero human timestamps** across all held-out SC25 ICMEs (**100% recall [28/28]** on severe storms $\le -15\text{ nT}$, `-0.28 h` median onset error, end-to-end Zero-ML BMA $R^2 = +0.600$ and 80% coverage), verify direct Next-18h $\min\mathrm{SYM\text{-}H}$ forecasting ($R^2 = 0.82$), and provide a live operational CLI running against NOAA SWPC's real-time DSCOVR/ACE RTSW feed.
 
-All code, benchmark tables, LaTeX source, and the serialized forecaster are openly archived under an MIT license at **https://github.com/orchardbirds/cme-bz-forecast** and permanently minted via Zenodo (**https://doi.org/10.5281/zenodo.25705951**).
+All code, benchmark tables, LaTeX source, and the serialized forecaster are openly archived under an MIT license at **https://github.com/orchardbirds/cme-bz-forecast** and permanently minted via Zenodo (**https://doi.org/10.5281/zenodo.25705950**).
 
 Best regards,  
 **Daniel Timbrell**  

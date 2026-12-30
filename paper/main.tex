@@ -31,7 +31,7 @@
   Daniel Timbrell\\
   \small Independent Researcher \quad $\cdot$ \quad \href{mailto:dantimbrell@gmail.com}{\texttt{dantimbrell@gmail.com}} \quad $\cdot$ \quad ORCID: \href{https://orcid.org/0009-0003-6718-7455}{\texttt{0009-0003-6718-7455}}\\[2pt]
   \small\textit{Code \& Live Forecaster:} \url{https://github.com/orchardbirds/cme-bz-forecast}\\
-  \small\textit{Zenodo Archive:} \url{https://doi.org/10.5281/zenodo.25705951}
+  \small\textit{Zenodo Archive:} \url{https://doi.org/10.5281/zenodo.25705950}
 }
 \date{December 2026}
 
@@ -224,7 +224,7 @@ Severe Subset ($\le -15$nT, $n=79$) & 7.37 $\to$ \textbf{6.82} & \multicolumn{2}
 \section{Discussion and Limitations}
 Two lessons stand out for applied heliophysics. First, in the small-$N$ regime ($N\approx 360$ training storms over 25~years), explicit MHD inductive bias decisively beats end-to-end deep learning (1D-CNN MAE $3.98$~nT vs.\ $3.35$~nT for BMA Gated Hybrid), and stochasticizing force-free BMA physics bridges smooth MHD theory and turbulent extremes across independent spacecraft (Wind $\to$ STEREO-A $R^2=+0.749$). Second, single-point L1 observations face an irreducible ceiling when an unrelated trailing CME or coronal-hole stream collides into an active ejecta (e.g., May~10, 2024 at $t\approx 3$~h; Figure~\ref{fig:bma}C). Natural next extensions include coupling our L1 BMA posterior with upstream coronagraphic multi-CME alerts (SOHO/LASCO, GOES-19 CCOR) and sub-L1 monitors (Solar Orbiter, ESA Vigil), pairing our forecaster with continuous-stream neural ICME boundary detectors \citep{rudisser2022automatic} to reduce the 20.1\% pre-shock CIR false-alarm rate, and duration-regularized integrals for $T=2$~h southward flux.
 
-\paragraph{Open Research.} All source code, benchmark tables, LaTeX source, and the serialized operational model are permanently archived on Zenodo (\url{https://doi.org/10.5281/zenodo.25705951}) and mirrored at \url{https://github.com/orchardbirds/cme-bz-forecast} under an MIT license. All underlying observations are publicly available from HELIO4CAST ICMECAT~v2.3 (\url{https://helioforecast.space}), NASA CDAWeb HAPI (\texttt{OMNI\_HRO\_5MIN} and \texttt{STA\_L2\_MAGPLASMA\_1M}), and NOAA SWPC RTSW.
+\paragraph{Open Research.} All source code, benchmark tables, LaTeX source, and the serialized operational model are permanently archived on Zenodo (\url{https://doi.org/10.5281/zenodo.25705950}) and mirrored at \url{https://github.com/orchardbirds/cme-bz-forecast} under an MIT license. All underlying observations are publicly available from HELIO4CAST ICMECAT~v2.3 (\url{https://helioforecast.space}), NASA CDAWeb HAPI (\texttt{OMNI\_HRO\_5MIN} and \texttt{STA\_L2\_MAGPLASMA\_1M}), and NOAA SWPC RTSW.
 
 % Flush all figures strictly before References!
 \clearpage

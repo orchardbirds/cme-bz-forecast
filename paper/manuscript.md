@@ -1,7 +1,7 @@
 # Bridging the L1 Space Weather Blind Spot: Erosion-Aware Stochastic-MHD Flux-Rope Fitting and Coherence-Gated Probabilistic $B_z$ Forecasting
 
 **Author:** Daniel Timbrell (Independent Researcher; [dantimbrell@gmail.com](mailto:dantimbrell@gmail.com); ORCID: [0009-0003-6718-7455](https://orcid.org/0009-0003-6718-7455))  
-**Code & Archive:** https://github.com/orchardbirds/cme-bz-forecast | https://doi.org/10.5281/zenodo.25705951  
+**Code & Archive:** https://github.com/orchardbirds/cme-bz-forecast | https://doi.org/10.5281/zenodo.25705950  
 *Target Venues: AGU Space Weather / The Astrophysical Journal / arXiv (astro-ph.SR)*
 
 ---

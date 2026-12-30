@@ -1,6 +1,6 @@
 # Early-Entry Stochastic-MHD & Coherence-Gated Probabilistic $B_z$ Forecasting at L1
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25705951.svg)](https://doi.org/10.5281/zenodo.25705951)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25705950.svg)](https://doi.org/10.5281/zenodo.25705950)
 
 A reproducible, laptop-scale (Apple Silicon M3) astrophysics benchmark and live operational space weather forecaster that predicts the **next 6–12 hours of southward interplanetary magnetic field ($B_{z,\text{GSM}}$)** from the first 1–4 hours of a Coronal Mass Ejection (CME) at L1.
 
@@ -78,16 +78,16 @@ cme-bz-forecast/
 ```
 
 ## Citation
-If you use this benchmark, Stochastic-MHD BMA flux-rope engine, or live NOAA L1 forecaster, please cite the archived release via Zenodo:
+If you use this benchmark, Stochastic-MHD BMA flux-rope engine, or live NOAA L1 forecaster, please cite the Zenodo archive (Concept DOI `10.5281/zenodo.25705950` always resolves to the latest release; `v1.1.0` snapshot DOI: `10.5281/zenodo.25811065`):
 
 ```bibtex
 @software{cme_bz_forecast_2026,
   author    = {Timbrell, Daniel},
   title     = {Bridging the L1 Space Weather Blind Spot: Erosion-Aware Stochastic-MHD Flux-Rope Fitting and Coherence-Gated Probabilistic Bz Forecasting},
   year      = {2026},
-  version   = {v1.0.0},
+  version   = {v1.1.0},
   publisher = {Zenodo},
-  doi       = {10.5281/zenodo.25705951},
-  url       = {https://doi.org/10.5281/zenodo.25705951}
+  doi       = {10.5281/zenodo.25705950},
+  url       = {https://doi.org/10.5281/zenodo.25705950}
 }
 ```
